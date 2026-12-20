@@ -1,8 +1,10 @@
-import { chatProvider } from "./utils/ChatProvider";
+import { chatAgent } from "./utils/chat-agent";
+
+const BASE_MODEL = "gpt-oss:20b";
 
 async function main() {
-  chatProvider.agentic({
-    model: "gpt-oss:20b",
+  chatAgent.run({
+    model: BASE_MODEL,
   });
 }
 

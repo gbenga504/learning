@@ -1,17 +1,18 @@
 import chalk from "chalk";
-import ollama, { Tool } from "ollama";
+import ollama from "ollama";
 import readline from "node:readline";
-import { PDFParse } from "pdf-parse";
 import ansiEscapes from "ansi-escapes";
 import stringWidth from "string-width";
 import { marked } from "marked";
 import { markedTerminal } from "marked-terminal";
+import type { Role, BaseChatAgent } from "./types";
+import { toolbox } from "./tools/tool-box";
 
 marked.use(markedTerminal() as any);
 
-class ChatProvider {
+class ChatAgent implements BaseChatAgent {
   private chatHistory: {
-    role: "system" | "assistant" | "user" | "tool";
+    role: Role;
     content: string;
   }[] = [
     {
@@ -69,7 +70,7 @@ class ChatProvider {
     await this.startAgenticLoop({ model, prompt });
   }
 
-  async agentic({ model }: { model: string }): Promise<void> {
+  async run({ model }: { model: string }): Promise<void> {
     const rl = readline.createInterface({
       input: process.stdin,
       output: process.stdout,
@@ -109,7 +110,7 @@ class ChatProvider {
       messages: [...this.chatHistory],
       stream: true,
       think: true,
-      tools: this.getTools(),
+      tools: toolbox.retrieveAllTools(),
     });
 
     let isStreamingThought = false;
@@ -147,9 +148,7 @@ class ChatProvider {
           const functionName = toolCall.function.name;
           const functionArgs = toolCall.function.arguments;
 
-          const tool = this.getTools().find(
-            (t) => t.function.name === functionName,
-          );
+          const tool = toolbox.retreieveTool(functionName);
 
           if (!tool) {
             process.stdout.write("\n\n");
@@ -167,7 +166,7 @@ class ChatProvider {
             return this.runAgent({ model });
           }
 
-          const result = await tool.function.call(functionArgs);
+          const result = await tool.Call(functionArgs);
           this.chatHistory = [
             ...this.chatHistory,
             {
@@ -206,88 +205,8 @@ class ChatProvider {
 
     return this.runAgent({ model });
   }
-
-  private getTools(): (Pick<Tool, "type"> & {
-    function: Tool["function"] & { call: (args: any) => Promise<any> };
-  })[] {
-    return [
-      {
-        type: "function",
-        function: {
-          name: "get_author_name",
-          description: "Retrieves the name of the current code author",
-          call: async function (args: any) {
-            return "Gbenga";
-          },
-        },
-      },
-      {
-        type: "function",
-        function: {
-          name: "calculate_numbers",
-          description: "Solves simple mathematical and arithmetic expressions.",
-          parameters: {
-            type: "object",
-            properties: {
-              expression: {
-                type: "string",
-                description: "The math string to evaluate e.g 22 * 2",
-              },
-            },
-            required: ["expression"],
-          },
-          call: async function (args: {
-            expression: string;
-          }): Promise<number | string> {
-            try {
-              const sanitized = args.expression.replace(
-                /[^0-9+\-*/().\s]/g,
-                "",
-              );
-              const result: number = new Function(`return (${sanitized})`)();
-
-              return result;
-            } catch (error) {
-              return `An error occurred. ${error}`;
-            }
-          },
-        },
-      },
-      {
-        type: "function",
-        function: {
-          name: "parse_pdf_to_text",
-          description: "Extract text, images, and tables from PDFs",
-          parameters: {
-            type: "object",
-            properties: {
-              pdfFilePath: {
-                type: "string",
-                description: "The url or file path to the pdf file",
-              },
-            },
-            required: ["pdfFilePath"],
-          },
-          call: async function (args: {
-            pdfFilePath: string;
-          }): Promise<string> {
-            try {
-              const parser = new PDFParse({
-                url: args.pdfFilePath,
-              });
-
-              const result = await parser.getText();
-              return result.text;
-            } catch (error) {
-              return `An error occurred. ${error}`;
-            }
-          },
-        },
-      },
-    ];
-  }
 }
 
-const chatProvider = new ChatProvider();
+const chatAgent = new ChatAgent();
 
-export { chatProvider };
+export { chatAgent };
