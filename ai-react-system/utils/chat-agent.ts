@@ -52,6 +52,9 @@ export class ChatAgent implements BaseChatAgent {
       stream: true,
       think: true,
       tools: toolbox.retrieveAllTools(),
+      options: {
+        num_ctx: 32_768,
+      },
     });
 
     let isStreamingThought = false;
@@ -87,7 +90,11 @@ export class ChatAgent implements BaseChatAgent {
       }
 
       if (chunk.done) {
-        if (fullResponseText) {
+        if (chunk.done_reason === "length") {
+          process.stdout.write(
+            chalk.red("\n🔴 LLM stopped due to context length"),
+          );
+        } else if (fullResponseText) {
           this.renderer.renderText(fullResponseText);
         }
       }
