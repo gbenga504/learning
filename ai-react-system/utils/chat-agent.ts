@@ -174,13 +174,6 @@ class ChatAgent implements BaseChatAgent {
           this.renderMarkdownFrame(fullResponseText);
           this.lastRenderedLineCount = 0;
         }
-
-        process.stdout.write(
-          chalk.gray(
-            `\n❄️  Crunched for ${Math.round(chunk.total_duration / 1_000_000_000)}s`,
-          ),
-        );
-        process.stdout.write("\n");
       }
     }
 
@@ -245,18 +238,31 @@ class ChatAgent implements BaseChatAgent {
 
   async startAgenticLoop({ model, prompt }: { model: string; prompt: string }) {
     this.chatHistory.push({ role: "user", content: prompt });
+    const startedAtMs = performance.now();
 
-    for (let step = 0; step < this.MAX_AGENT_STEPS; step++) {
-      const needsAnotherTurn = await this.runAgent({ model });
+    try {
+      for (let step = 0; step < this.MAX_AGENT_STEPS; step++) {
+        const needsAnotherTurn = await this.runAgent({ model });
 
-      if (!needsAnotherTurn) return;
+        if (!needsAnotherTurn) {
+          return;
+        }
+      }
+
+      process.stdout.write(
+        chalk.yellow(
+          `\nStopped after ${this.MAX_AGENT_STEPS} steps without a final answer.\n`,
+        ),
+      );
+    } finally {
+      const totalDurationInSec = Math.round(
+        (performance.now() - startedAtMs) / 1_000,
+      );
+      process.stdout.write(
+        chalk.gray(`\n❄️  Crunched for ${totalDurationInSec}s`),
+      );
+      process.stdout.write("\n");
     }
-
-    process.stdout.write(
-      chalk.yellow(
-        `\nStopped after ${this.MAX_AGENT_STEPS} steps without a final answer.\n`,
-      ),
-    );
   }
 }
 
