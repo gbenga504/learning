@@ -1,10 +1,11 @@
 import { Tool } from "../types";
 import { Calculator } from "./calculator";
 import { RetrieveAuthor } from "./retrieve-author";
+import { RunCliCommand } from "./run-cli-command";
 
 class Toolbox {
   private instantiateTools(): Tool[] {
-    return [new Calculator(), new RetrieveAuthor()];
+    return [new Calculator(), new RetrieveAuthor(), new RunCliCommand()];
   }
 
   retrieveAllTools() {

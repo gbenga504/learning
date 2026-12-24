@@ -103,7 +103,7 @@ class ChatAgent implements BaseChatAgent {
   async runAgent({ model }: { model: string }): Promise<void> {
     this.lastRenderedLineCount = 0;
 
-    process.stdout.write(chalk.green("\n💭 Thinking...\n\n"));
+    process.stdout.write(chalk.green("\n\n"));
 
     const response = await ollama.chat({
       model,
@@ -124,8 +124,6 @@ class ChatAgent implements BaseChatAgent {
       if (chunk.message.thinking) {
         if (!isStreamingThought) {
           isStreamingThought = true;
-
-          process.stdout.write(chalk.gray("❄️  Thoughts: "));
         }
 
         process.stdout.write(chalk.gray(chunk.message.thinking));
@@ -135,7 +133,7 @@ class ChatAgent implements BaseChatAgent {
         if (isStreamingThought) {
           isStreamingThought = false;
 
-          process.stdout.write("\n\n");
+          process.stdout.write("\n");
           this.lastRenderedLineCount = 0;
         }
 
@@ -151,7 +149,7 @@ class ChatAgent implements BaseChatAgent {
           const tool = toolbox.retreieveTool(functionName);
 
           if (!tool) {
-            process.stdout.write("\n\n");
+            process.stdout.write("\n");
             process.stdout.write("🔴 ");
 
             process.stdout.write(chalk.red("Failed to find tool"));
