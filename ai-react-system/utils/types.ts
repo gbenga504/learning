@@ -12,3 +12,8 @@ export type Tool = {
   Parameters(): OllamaTool["function"]["parameters"];
   Call(args: unknown): Promise<unknown>;
 };
+
+export type Renderer = {
+  initialize(): void;
+  renderText(text: string): void;
+};

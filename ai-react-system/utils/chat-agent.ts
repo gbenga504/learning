@@ -1,67 +1,17 @@
 import chalk from "chalk";
 import ollama, { type Message, type ToolCall } from "ollama";
 import readline from "node:readline";
-import ansiEscapes from "ansi-escapes";
-import stringWidth from "string-width";
-import { marked } from "marked";
-import { markedTerminal } from "marked-terminal";
-import type { BaseChatAgent } from "./types";
+import type { BaseChatAgent, Renderer } from "./types";
 import { toolbox } from "./tools/tool-box";
 import { SYSTEM_PROMPT } from "./prompt";
+import { throttle } from "./functional";
 
-marked.use(markedTerminal() as any);
-
-class ChatAgent implements BaseChatAgent {
+export class ChatAgent implements BaseChatAgent {
   private chatHistory: Message[] = [{ role: "system", content: SYSTEM_PROMPT }];
-  private lastRenderedLineCount = 0;
   private readonly RENDER_THROTTLE_MS = 80;
   private readonly MAX_AGENT_STEPS = 25;
 
-  private getTerminalRowsForText(text: string): number {
-    const columns = process.stdout.columns || 80;
-
-    return text.split("\n").reduce((total, line) => {
-      const width = stringWidth(line);
-
-      return total + Math.max(1, Math.ceil(width / columns));
-    }, 0);
-  }
-
-  private renderMarkdownFrame(markdownText: string): void {
-    const rendered = marked.parse(markdownText) as string;
-
-    if (this.lastRenderedLineCount > 0) {
-      process.stdout.write(ansiEscapes.eraseLines(this.lastRenderedLineCount));
-    }
-
-    process.stdout.write(rendered);
-
-    this.lastRenderedLineCount = this.getTerminalRowsForText(rendered);
-  }
-
-  private throttle(callback: Function, limit: number) {
-    let lastRenderTime = 0;
-
-    return function (...args: any[]) {
-      let now = Date.now();
-
-      if (now - lastRenderTime >= limit) {
-        callback(args);
-
-        lastRenderTime = now;
-      }
-    };
-  }
-
-  async generate({
-    model,
-    prompt,
-  }: {
-    model: string;
-    prompt: string;
-  }): Promise<void> {
-    await this.startAgenticLoop({ model, prompt });
-  }
+  constructor(private readonly renderer: Renderer) {}
 
   async run({ model }: { model: string }): Promise<void> {
     const rl = readline.createInterface({
@@ -93,10 +43,7 @@ class ChatAgent implements BaseChatAgent {
     });
   }
 
-  /** Runs one model turn. Returns true if the model called tools and needs another turn. */
   private async runAgent({ model }: { model: string }): Promise<boolean> {
-    this.lastRenderedLineCount = 0;
-
     process.stdout.write(chalk.green("\n\n"));
 
     const response = await ollama.chat({
@@ -112,8 +59,8 @@ class ChatAgent implements BaseChatAgent {
     let fullThinking = "";
     const toolCalls: ToolCall[] = [];
 
-    const throttledRenderMarkdownFrame = this.throttle(() => {
-      this.renderMarkdownFrame(fullResponseText);
+    const throttledRenderMarkdownFrame = throttle(() => {
+      this.renderer.renderText(fullResponseText);
     }, this.RENDER_THROTTLE_MS);
 
     for await (const chunk of response) {
@@ -129,7 +76,6 @@ class ChatAgent implements BaseChatAgent {
           isStreamingThought = false;
 
           process.stdout.write("\n");
-          this.lastRenderedLineCount = 0;
         }
 
         fullResponseText += chunk.message.content;
@@ -142,8 +88,7 @@ class ChatAgent implements BaseChatAgent {
 
       if (chunk.done) {
         if (fullResponseText) {
-          this.renderMarkdownFrame(fullResponseText);
-          this.lastRenderedLineCount = 0;
+          this.renderer.renderText(fullResponseText);
         }
       }
     }
@@ -209,6 +154,8 @@ class ChatAgent implements BaseChatAgent {
 
   async startAgenticLoop({ model, prompt }: { model: string; prompt: string }) {
     this.chatHistory.push({ role: "user", content: prompt });
+    this.renderer.initialize();
+
     const startedAtMs = performance.now();
 
     try {
@@ -229,6 +176,7 @@ class ChatAgent implements BaseChatAgent {
       const totalDurationInSec = Math.round(
         (performance.now() - startedAtMs) / 1_000,
       );
+
       process.stdout.write(
         chalk.gray(`\n❄️  Crunched for ${totalDurationInSec}s`),
       );
@@ -236,7 +184,3 @@ class ChatAgent implements BaseChatAgent {
     }
   }
 }
-
-const chatAgent = new ChatAgent();
-
-export { chatAgent };
