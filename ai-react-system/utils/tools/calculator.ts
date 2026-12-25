@@ -35,7 +35,7 @@ export class Calculator implements Tool {
   RequiresPermission(args: unknown): PermissionCheck {
     const { expression } = validateArgs(args);
 
-    return { summary: expression, verdict: "never" };
+    return { summary: expression, verdict: "always" };
   }
 
   Call(args: unknown): Promise<number> {
