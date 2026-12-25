@@ -3,9 +3,12 @@ import type { BaseChatAgent, Renderer } from "./types";
 import type { Toolbox } from "./tools/tool-box";
 import { SYSTEM_PROMPT } from "./prompt";
 
+const CONTEXT_WINDOW_TOKENS = 32_768;
+
 export class ChatAgent implements BaseChatAgent {
   private chatHistory: Message[] = [{ role: "system", content: SYSTEM_PROMPT }];
   private readonly MAX_AGENT_STEPS = 25;
+  private usedTokenCount = 0;
 
   constructor(
     private readonly renderer: Renderer,
@@ -28,7 +31,7 @@ export class ChatAgent implements BaseChatAgent {
       think: true,
       tools: this.toolbox.retrieveAllTools(),
       options: {
-        num_ctx: 32_768,
+        num_ctx: CONTEXT_WINDOW_TOKENS,
       },
     });
 
@@ -40,7 +43,10 @@ export class ChatAgent implements BaseChatAgent {
     for await (const chunk of response) {
       if (chunk.message.thinking) {
         fullThinking += chunk.message.thinking;
-        this.renderer.render({ type: "thinking", text: chunk.message.thinking });
+        this.renderer.render({
+          type: "thinking",
+          text: chunk.message.thinking,
+        });
       }
 
       if (chunk.message.content) {
@@ -50,6 +56,10 @@ export class ChatAgent implements BaseChatAgent {
 
       if (chunk.message.tool_calls?.length) {
         toolCalls.push(...chunk.message.tool_calls);
+      }
+
+      if (chunk.done) {
+        this.usedTokenCount = chunk.prompt_eval_count;
       }
 
       if (chunk.done && chunk.done_reason === "length") {
@@ -121,6 +131,8 @@ export class ChatAgent implements BaseChatAgent {
       this.renderer.render({
         type: "finished",
         durationMs: performance.now() - startedAtMs,
+        usedTokenCount: this.usedTokenCount,
+        contextWindowTokens: CONTEXT_WINDOW_TOKENS,
       });
     }
   }

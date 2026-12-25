@@ -33,7 +33,12 @@ export type AgentEvent =
   | { type: "tool_result"; name: string; result: unknown; isError: boolean }
   | { type: "cut_off" }
   | { type: "step_limit_reached"; maxSteps: number }
-  | { type: "finished"; durationMs: number };
+  | {
+      type: "finished";
+      durationMs: number;
+      usedTokenCount: number;
+      contextWindowTokens: number;
+    };
 
 export type Renderer = {
   render(event: AgentEvent): void;

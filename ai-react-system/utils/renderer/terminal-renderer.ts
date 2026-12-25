@@ -77,13 +77,18 @@ export class TerminalRenderer implements Renderer {
         );
         break;
 
-      case "finished":
+      case "finished": {
+        const percentageCtxUsed = Math.round(
+          (event.usedTokenCount / event.contextWindowTokens) * 100,
+        );
+
         process.stdout.write(
           chalk.gray(
-            `\n❄️  Crunched for ${Math.round(event.durationMs / 1_000)}s\n`,
+            `\n❄️  Crunched for ${Math.round(event.durationMs / 1_000)}s and used ${event.usedTokenCount} / ${event.contextWindowTokens} (${percentageCtxUsed}%) context`,
           ),
         );
         break;
+      }
 
       default:
         // Fails to compile if a new AgentEvent type is added but not handled here.
