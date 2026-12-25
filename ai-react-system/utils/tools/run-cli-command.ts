@@ -59,9 +59,9 @@ export class RunCliCommand implements Tool {
     try {
       const { command } = validateArgs(args);
 
-      return { cmd: command, verdict: "always" };
+      return { summary: command, verdict: "always" };
     } catch (_err) {
-      return { cmd: "", verdict: "always" };
+      return { summary: "", verdict: "always" };
     }
   }
 

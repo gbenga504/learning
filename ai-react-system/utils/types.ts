@@ -7,7 +7,7 @@ export interface BaseChatAgent {
 }
 
 export type PermissionCheck = {
-  cmd: string;
+  summary: string;
   verdict: "always" | "never";
 };
 

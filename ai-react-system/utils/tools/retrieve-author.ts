@@ -14,7 +14,7 @@ export class RetrieveAuthor implements Tool {
   }
 
   RequiresPermission(): PermissionCheck {
-    return { cmd: "", verdict: "never" };
+    return { summary: "", verdict: "never" };
   }
 
   Call(): Promise<{ name: string }> {

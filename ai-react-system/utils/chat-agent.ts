@@ -131,18 +131,18 @@ export class ChatAgent implements BaseChatAgent {
     tool: Tool;
     args: unknown;
   }): Promise<"allow" | "do_not_allow"> {
-    const { verdict, cmd } = tool.RequiresPermission(args);
+    const { verdict, summary } = tool.RequiresPermission(args);
 
     if (verdict === "never") {
       return "allow";
     }
 
-    if (this.alwaysAllowedPermissions.has(cmd)) {
+    if (this.alwaysAllowedPermissions.has(summary)) {
       return "allow";
     }
 
     const answer = await this.rl.question(
-      `\nAre you sure you want to run this command ==> ${cmd}. Type 'y' for YES, 'n' for No and 'a' for always allow\n`,
+      `\nAre you sure you want to run this command (${summary}). Type 'y' for YES, 'n' for No and 'a' for always allow\n`,
     );
     const parsedAnswer = answer.trim().toLowerCase();
 
@@ -151,7 +151,7 @@ export class ChatAgent implements BaseChatAgent {
     }
 
     if (parsedAnswer === "a") {
-      this.alwaysAllowedPermissions.add(cmd);
+      this.alwaysAllowedPermissions.add(summary);
 
       return "allow";
     }
