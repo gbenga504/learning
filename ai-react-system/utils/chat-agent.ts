@@ -1,13 +1,10 @@
-import chalk from "chalk";
 import ollama, { type Message, type ToolCall } from "ollama";
 import type { BaseChatAgent, Renderer } from "./types";
 import type { Toolbox } from "./tools/tool-box";
 import { SYSTEM_PROMPT } from "./prompt";
-import { throttle } from "./functional";
 
 export class ChatAgent implements BaseChatAgent {
   private chatHistory: Message[] = [{ role: "system", content: SYSTEM_PROMPT }];
-  private readonly RENDER_THROTTLE_MS = 80;
   private readonly MAX_AGENT_STEPS = 25;
 
   constructor(
@@ -15,8 +12,14 @@ export class ChatAgent implements BaseChatAgent {
     private readonly toolbox: Toolbox,
   ) {}
 
-  private async runAgent({ model }: { model: string }): Promise<boolean> {
-    process.stdout.write(chalk.green("\n\n"));
+  private async runAgent({
+    model,
+    step,
+  }: {
+    model: string;
+    step: number;
+  }): Promise<boolean> {
+    this.renderer.render({ type: "turn_start", step });
 
     const response = await ollama.chat({
       model,
@@ -29,47 +32,33 @@ export class ChatAgent implements BaseChatAgent {
       },
     });
 
-    let isStreamingThought = false;
     let fullResponseText = "";
     let fullThinking = "";
+    let wasCutOff = false;
     const toolCalls: ToolCall[] = [];
-
-    const throttledRenderMarkdownFrame = throttle(() => {
-      this.renderer.renderText(fullResponseText);
-    }, this.RENDER_THROTTLE_MS);
 
     for await (const chunk of response) {
       if (chunk.message.thinking) {
-        isStreamingThought = true;
         fullThinking += chunk.message.thinking;
-
-        process.stdout.write(chalk.gray(chunk.message.thinking));
+        this.renderer.render({ type: "thinking", text: chunk.message.thinking });
       }
 
       if (chunk.message.content) {
-        if (isStreamingThought) {
-          isStreamingThought = false;
-
-          process.stdout.write("\n");
-        }
-
         fullResponseText += chunk.message.content;
-        throttledRenderMarkdownFrame(fullResponseText);
+        this.renderer.render({ type: "content", text: chunk.message.content });
       }
 
       if (chunk.message.tool_calls?.length) {
         toolCalls.push(...chunk.message.tool_calls);
       }
 
-      if (chunk.done) {
-        if (chunk.done_reason === "length") {
-          process.stdout.write(
-            chalk.red("\n🔴 LLM stopped due to context length"),
-          );
-        } else if (fullResponseText) {
-          this.renderer.renderText(fullResponseText);
-        }
+      if (chunk.done && chunk.done_reason === "length") {
+        wasCutOff = true;
       }
+    }
+
+    if (wasCutOff) {
+      this.renderer.render({ type: "cut_off" });
     }
 
     // The model must see its own tool calls, or the tool results that follow have nothing to answer.
@@ -99,49 +88,40 @@ export class ChatAgent implements BaseChatAgent {
   private async executeToolCall(toolCall: ToolCall): Promise<unknown> {
     const { name, arguments: args } = toolCall.function;
 
-    process.stdout.write(chalk.cyan(`\n🔧 ${name} ${JSON.stringify(args)}`));
+    this.renderer.render({ type: "tool_call", name, args });
 
     const result = await this.toolbox.execute(toolCall);
-    const preview = JSON.stringify(result).slice(0, 300);
     const isError =
       typeof result === "object" && result !== null && "error" in result;
 
-    process.stdout.write(
-      isError ? chalk.red(`🔴 ${preview}`) : chalk.gray(preview),
-    );
+    this.renderer.render({ type: "tool_result", name, result, isError });
 
     return result;
   }
 
   async startAgenticLoop({ model, prompt }: { model: string; prompt: string }) {
     this.chatHistory.push({ role: "user", content: prompt });
-    this.renderer.initialize();
 
     const startedAtMs = performance.now();
 
     try {
       for (let step = 0; step < this.MAX_AGENT_STEPS; step++) {
-        const needsAnotherTurn = await this.runAgent({ model });
+        const needsAnotherTurn = await this.runAgent({ model, step });
 
         if (!needsAnotherTurn) {
           return;
         }
       }
 
-      process.stdout.write(
-        chalk.yellow(
-          `\nStopped after ${this.MAX_AGENT_STEPS} steps without a final answer.\n`,
-        ),
-      );
+      this.renderer.render({
+        type: "step_limit_reached",
+        maxSteps: this.MAX_AGENT_STEPS,
+      });
     } finally {
-      const totalDurationInSec = Math.round(
-        (performance.now() - startedAtMs) / 1_000,
-      );
-
-      process.stdout.write(
-        chalk.gray(`\n❄️  Crunched for ${totalDurationInSec}s`),
-      );
-      process.stdout.write("\n");
+      this.renderer.render({
+        type: "finished",
+        durationMs: performance.now() - startedAtMs,
+      });
     }
   }
 }

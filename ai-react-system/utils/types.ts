@@ -25,9 +25,18 @@ export type Tool = {
   RequiresPermission(args: unknown): PermissionCheck;
 };
 
+export type AgentEvent =
+  | { type: "turn_start"; step: number }
+  | { type: "thinking"; text: string }
+  | { type: "content"; text: string }
+  | { type: "tool_call"; name: string; args: Record<string, unknown> }
+  | { type: "tool_result"; name: string; result: unknown; isError: boolean }
+  | { type: "cut_off" }
+  | { type: "step_limit_reached"; maxSteps: number }
+  | { type: "finished"; durationMs: number };
+
 export type Renderer = {
-  initialize(): void;
-  renderText(text: string): void;
+  render(event: AgentEvent): void;
 };
 
 export type PermissionDecision = "allow" | "deny" | "always_allow";
