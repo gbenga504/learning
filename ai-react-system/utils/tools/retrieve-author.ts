@@ -1,4 +1,4 @@
-import { Tool } from "../types";
+import { PermissionCheck, Tool } from "../types";
 
 export class RetrieveAuthor implements Tool {
   Name() {
@@ -11,6 +11,10 @@ export class RetrieveAuthor implements Tool {
 
   Parameters() {
     return undefined;
+  }
+
+  RequiresPermission(): PermissionCheck {
+    return { cmd: "", verdict: "never" };
   }
 
   Call(): Promise<{ name: string }> {

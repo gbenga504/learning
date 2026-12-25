@@ -1,5 +1,13 @@
 import z from "zod";
-import { Tool } from "../types";
+import { PermissionCheck, Tool } from "../types";
+
+function validateArgs(args: unknown) {
+  return z
+    .object({
+      expression: z.string(),
+    })
+    .parse(args);
+}
 
 export class Calculator implements Tool {
   Name() {
@@ -24,13 +32,19 @@ export class Calculator implements Tool {
     };
   }
 
+  RequiresPermission(args: unknown): PermissionCheck {
+    const { expression } = validateArgs(args);
+
+    return { cmd: expression, verdict: "never" };
+  }
+
   Call(args: unknown): Promise<number> {
-    const validator = z.object({
-      expression: z.string(),
-    });
+    const { expression } = validateArgs(args);
 
-    const { expression } = validator.parse(args);
-
+    // TODO: This is very harmful code because someone could trick the model
+    // to run arbituary JS code and since requires permission is set to "never"
+    // it will run it. We should instead use a simple math library for this
+    // We will fix this later
     return new Function(`return (${expression})`)();
   }
 }

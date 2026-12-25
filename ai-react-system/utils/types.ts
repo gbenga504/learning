@@ -6,11 +6,17 @@ export interface BaseChatAgent {
   run({ model }: { model: string }): Promise<void>;
 }
 
+export type PermissionCheck = {
+  cmd: string;
+  verdict: "always" | "never";
+};
+
 export type Tool = {
   Name(): string;
   Description(): string;
   Parameters(): OllamaTool["function"]["parameters"];
   Call(args: unknown): Promise<unknown>;
+  RequiresPermission(args: unknown): PermissionCheck;
 };
 
 export type Renderer = {

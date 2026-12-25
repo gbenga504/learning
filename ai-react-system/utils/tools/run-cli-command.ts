@@ -1,5 +1,5 @@
 import z from "zod";
-import { Tool } from "../types";
+import { PermissionCheck, Tool } from "../types";
 import { exec as nodeExec, type ExecException } from "node:child_process";
 import util from "node:util";
 
@@ -22,6 +22,10 @@ function truncate(text: string): string {
   return `${text.slice(0, MAX_OUTPUT_CHARS)}\n...[truncated ${text.length - MAX_OUTPUT_CHARS} characters]`;
 }
 
+function validateArgs(args: unknown) {
+  return z.object({ command: z.string().min(1) }).parse(args);
+}
+
 export class RunCliCommand implements Tool {
   Name() {
     return "run_cli_command";
@@ -32,6 +36,7 @@ export class RunCliCommand implements Tool {
       `Run one shell command with ${CLI_SHELL} in a fresh, non-interactive shell and get back its exitCode, stdout and stderr.`,
       `Every call starts in ${process.cwd()}. cd and exported variables do NOT persist between calls: chain dependent steps with && in one command, or use absolute paths.`,
       "exitCode 0 means success, even when stdout is empty.",
+      'The user must approve each command before it runs. If they deny it, the result is { "denied": true } and nothing was run.',
       `Commands that need input or run longer than ${TIMEOUT_MS / 1000}s are killed.`,
     ].join(" ");
   }
@@ -50,10 +55,20 @@ export class RunCliCommand implements Tool {
     };
   }
 
-  async Call(args: unknown): Promise<CliResult> {
-    const { command } = z.object({ command: z.string().min(1) }).parse(args);
-
+  RequiresPermission(args: unknown): PermissionCheck {
     try {
+      const { command } = validateArgs(args);
+
+      return { cmd: command, verdict: "always" };
+    } catch (_err) {
+      return { cmd: "", verdict: "always" };
+    }
+  }
+
+  async Call(args: unknown): Promise<CliResult> {
+    try {
+      const { command } = validateArgs(args);
+
       const { stdout, stderr } = await exec(command, {
         cwd: process.cwd(),
         shell: CLI_SHELL,
